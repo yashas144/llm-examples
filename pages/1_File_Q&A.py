@@ -1,12 +1,23 @@
+import os
+
+from dotenv import load_dotenv
 import streamlit as st
-import anthropic
+from openai import OpenAI
+
+load_dotenv()
+
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+GROQ_MODEL = "openai/gpt-oss-120b"
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
 
 with st.sidebar:
-    anthropic_api_key = st.text_input("Anthropic API Key", key="file_qa_api_key", type="password")
     "[View the source code](https://github.com/streamlit/llm-examples/blob/main/pages/1_File_Q%26A.py)"
     "[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/streamlit/llm-examples?quickstart=1)"
 
-st.title("📝 File Q&A with Anthropic")
+st.title("📝 File Q&A with Groq")
+if not GROQ_API_KEY:
+    st.info("Set GROQ_API_KEY in .env to continue.")
+
 uploaded_file = st.file_uploader("Upload an article", type=("txt", "md"))
 question = st.text_input(
     "Ask something about the article",
@@ -14,20 +25,21 @@ question = st.text_input(
     disabled=not uploaded_file,
 )
 
-if uploaded_file and question and not anthropic_api_key:
-    st.info("Please add your Anthropic API key to continue.")
-
-if uploaded_file and question and anthropic_api_key:
+if uploaded_file and question and GROQ_API_KEY:
     article = uploaded_file.read().decode()
-    prompt = f"""{anthropic.HUMAN_PROMPT} Here's an article:\n\n<article>
-    {article}\n\n</article>\n\n{question}{anthropic.AI_PROMPT}"""
-
-    client = anthropic.Client(api_key=anthropic_api_key)
-    response = client.completions.create(
-        prompt=prompt,
-        stop_sequences=[anthropic.HUMAN_PROMPT],
-        model="claude-v1",  # "claude-2" for Claude 2 model
-        max_tokens_to_sample=100,
+    client = OpenAI(api_key=GROQ_API_KEY, base_url=GROQ_BASE_URL)
+    response = client.chat.completions.create(
+        model=GROQ_MODEL,
+        messages=[
+            {
+                "role": "user",
+                "content": (
+                    f"Here's an article:\n\n<article>\n{article}\n\n</article>\n\n{question}"
+                ),
+            }
+        ],
+        max_tokens=512,
+        extra_body={"reasoning_effort": "low"},
     )
     st.write("### Answer")
-    st.write(response.completion)
+    st.write(response.choices[0].message.content or "")
