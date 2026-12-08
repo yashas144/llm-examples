@@ -1,11 +1,18 @@
+import os
+
+from dotenv import load_dotenv
 from openai import OpenAI
 import streamlit as st
 from streamlit_feedback import streamlit_feedback
 import trubrics
 
+load_dotenv()
+
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+GROQ_MODEL = "openai/gpt-oss-120b"
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+
 with st.sidebar:
-    openai_api_key = st.text_input("OpenAI API Key", key="feedback_api_key", type="password")
-    "[Get an OpenAI API key](https://platform.openai.com/account/api-keys)"
     "[View the source code](https://github.com/streamlit/llm-examples/blob/main/pages/5_Chat_with_user_feedback.py)"
     "[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/streamlit/llm-examples?quickstart=1)"
 
@@ -16,9 +23,15 @@ In this example, we're using [streamlit-feedback](https://github.com/trubrics/st
 from the user about the LLM responses.
 """
 
+if not GROQ_API_KEY:
+    st.info("Set GROQ_API_KEY in .env to continue.")
+
 if "messages" not in st.session_state:
     st.session_state.messages = [
-        {"role": "assistant", "content": "How can I help you? Leave feedback to help me improve!"}
+        {
+            "role": "assistant",
+            "content": "How can I help you? Leave feedback to help me improve!",
+        }
     ]
 if "response" not in st.session_state:
     st.session_state["response"] = None
@@ -31,12 +44,15 @@ if prompt := st.chat_input(placeholder="Tell me a joke about sharks"):
     messages.append({"role": "user", "content": prompt})
     st.chat_message("user").write(prompt)
 
-    if not openai_api_key:
-        st.info("Please add your OpenAI API key to continue.")
+    if not GROQ_API_KEY:
         st.stop()
-    client = OpenAI(api_key=openai_api_key)
-    response = client.chat.completions.create(model="gpt-3.5-turbo", messages=messages)
-    st.session_state["response"] = response.choices[0].message.content
+    client = OpenAI(api_key=GROQ_API_KEY, base_url=GROQ_BASE_URL)
+    response = client.chat.completions.create(
+        model=GROQ_MODEL,
+        messages=messages,
+        extra_body={"reasoning_effort": "low"},
+    )
+    st.session_state["response"] = response.choices[0].message.content or ""
     with st.chat_message("assistant"):
         messages.append({"role": "assistant", "content": st.session_state["response"]})
         st.write(st.session_state["response"])
@@ -57,7 +73,7 @@ if st.session_state["response"]:
         )
         collection = trubrics.collect(
             component_name="default",
-            model="gpt",
+            model=GROQ_MODEL,
             response=feedback,
             metadata={"chat": messages},
         )
